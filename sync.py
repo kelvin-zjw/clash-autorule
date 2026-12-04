@@ -20,6 +20,19 @@ HTTPS_TEST = "https://www.gstatic.com/generate_204"
 
 AI_GROUP = "AI专用"
 
+# 端口对齐：本机 Clash Verge 的「混合端口」是 7897，macOS 系统代理（HTTP/HTTPS/SOCKS）
+# 三个都指向 127.0.0.1:7897。但订阅侧自带 mixed-port: 9981，会原样透传进 gist。
+# 两个数字各说各话时，一旦 Verge 不再覆盖端口（换客户端、关掉端口覆盖、或直接拿 gist 喂
+# mihomo），系统代理就会指向一个没人监听的端口——表现是「ping 通、浏览器全挂」，且极难
+# 从现象联想到端口。这里显式钉死，让 gist 自己和 Verge 的端口设置保持一致。
+#
+# 注意：改这里必须同步改 Clash Verge 设置里的端口，否则 Verge 仍会按它自己的值覆盖。
+FORCE_PORTS = {
+    "mixed-port": 7897,  # 系统代理指向的就是这个
+    "socks-port": 7898,
+    "port": 7899,
+}
+
 # AI专用 组的选点节奏：默认一周才按最低延迟重排一次，其余时间粘住当前节点。
 #
 # mihomo 的 url-test 有两个独立机制，不要混为一谈：
@@ -216,6 +229,13 @@ def build(sub, custom):
         dns.setdefault("enhanced-mode", "fake-ip")
         if not tun.get("dns-hijack"):
             tun["dns-hijack"] = ["any:53"]
+
+    # 9. 端口对齐：覆盖订阅自带的值，保证 gist 里的端口 == 系统代理指向的端口
+    for key, want in FORCE_PORTS.items():
+        got = sub.get(key)
+        if got != want:
+            print(f"端口: {key} {got} -> {want}", file=sys.stderr)
+        sub[key] = want
 
     return sub, leaked
 
