@@ -16,6 +16,16 @@ ENABLE_TUN = os.environ.get("ENABLE_TUN", "1") == "1"
 # DRY_RUN=1 只把生成的配置打到 stdout，不读写 gist（改封禁列表时用来先看结果）
 DRY_RUN = os.environ.get("DRY_RUN") == "1"
 
+# 关闭内核在 TUN 下的 ICMP 转发（等价于 tun.disable-icmp-forwarding）。
+#
+# 动机：mihomo > v1.19.13 有 ICMP 回环缺陷（MetaCubeX/mihomo#2420、#2382），表现为
+# 「ping 一下就打上万个连接出去」、持续数 MB/s 流量、核心看起来正常但转发已死，只能重启
+# 内核。Clash Verge 侧对应 issue #5702，标签是 upstream。这些回环连接在 info 级别会逐条
+# 记账，曾经把服务进程的日志落盘管道彻底堵死（2.1 GB / 33 分钟）。
+#
+# 代价：TUN 下不再转发 ICMP，ping 真实 IP 不通。要保留 ICMP 就设 DISABLE_ICMP_FORWARDING=0。
+DISABLE_ICMP_FORWARDING = os.environ.get("DISABLE_ICMP_FORWARDING", "1") == "1"
+
 HTTPS_TEST = "https://www.gstatic.com/generate_204"
 
 AI_GROUP = "AI专用"
@@ -224,6 +234,9 @@ def build(sub, custom):
         tun.setdefault("auto-route", True)
         tun.setdefault("auto-detect-interface", True)
         tun.setdefault("strict-route", False)
+        # 用强制覆盖而不是 setdefault：订阅若自带 disable-icmp-forwarding: false，
+        # setdefault 会静默放行，等于这个规避没生效（端口那次踩的就是这个坑）
+        tun["disable-icmp-forwarding"] = DISABLE_ICMP_FORWARDING
         # TUN 下需要劫持 DNS 到内核，才能让 fake-ip 域名规则生效
         dns.setdefault("enable", True)
         dns.setdefault("enhanced-mode", "fake-ip")
